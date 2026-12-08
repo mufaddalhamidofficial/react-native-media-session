@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.CopyOnWriteArrayList
 
 @DoNotStrip
 class MediaSession : HybridMediaSessionSpec() {
@@ -38,12 +39,12 @@ class MediaSession : HybridMediaSessionSpec() {
     private var currentState: PlaybackStateCompat? = null
     private var currentArtwork: Bitmap? = null
 
-    private val playListeners = mutableListOf<() -> Unit>()
-    private val pauseListeners = mutableListOf<() -> Unit>()
-    private val stopListeners = mutableListOf<() -> Unit>()
-    private val nextListeners = mutableListOf<() -> Unit>()
-    private val previousListeners = mutableListOf<() -> Unit>()
-    private val seekListeners = mutableListOf<(Double) -> Unit>()
+    private val playListeners = CopyOnWriteArrayList<() -> Unit>()
+    private val pauseListeners = CopyOnWriteArrayList<() -> Unit>()
+    private val stopListeners = CopyOnWriteArrayList<() -> Unit>()
+    private val nextListeners = CopyOnWriteArrayList<() -> Unit>()
+    private val previousListeners = CopyOnWriteArrayList<() -> Unit>()
+    private val seekListeners = CopyOnWriteArrayList<(Double) -> Unit>()
 
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
@@ -190,53 +191,22 @@ class MediaSession : HybridMediaSessionSpec() {
         scope.cancel()
     }
 
-    override fun onRemotePlay(callback: () -> Unit) {
-        playListeners.add(callback)
+    private fun <T> subscribe(listeners: MutableList<T>, callback: T): () -> Unit {
+        listeners.add(callback)
+        return { listeners.remove(callback) }
     }
 
-    override fun removeOnRemotePlay() {
-        playListeners.clear()
-    }
+    override fun onRemotePlay(callback: () -> Unit): () -> Unit = subscribe(playListeners, callback)
 
-    override fun onRemotePause(callback: () -> Unit) {
-        pauseListeners.add(callback)
-    }
-    
-    override fun removeOnRemotePause() {
-        pauseListeners.clear()
-    }
+    override fun onRemotePause(callback: () -> Unit): () -> Unit = subscribe(pauseListeners, callback)
 
-    override fun onRemoteStop(callback: () -> Unit) {
-        stopListeners.add(callback)
-    }
-    
-    override fun removeOnRemoteStop() {
-        stopListeners.clear()
-    }
+    override fun onRemoteStop(callback: () -> Unit): () -> Unit = subscribe(stopListeners, callback)
 
-    override fun onRemoteNextTrack(callback: () -> Unit) {
-        nextListeners.add(callback)
-    }
-    
-    override fun removeOnRemoteNextTrack() {
-        nextListeners.clear()
-    }
+    override fun onRemoteNextTrack(callback: () -> Unit): () -> Unit = subscribe(nextListeners, callback)
 
-    override fun onRemotePreviousTrack(callback: () -> Unit) {
-        previousListeners.add(callback)
-    }
-    
-    override fun removeOnRemotePreviousTrack() {
-        previousListeners.clear()
-    }
+    override fun onRemotePreviousTrack(callback: () -> Unit): () -> Unit = subscribe(previousListeners, callback)
 
-    override fun onRemoteSeek(callback: (Double) -> Unit) {
-        seekListeners.add(callback)
-    }
-    
-    override fun removeOnRemoteSeek() {
-        seekListeners.clear()
-    }
+    override fun onRemoteSeek(callback: (Double) -> Unit): () -> Unit = subscribe(seekListeners, callback)
 
     private fun showNotification() {
         val context = getContext()

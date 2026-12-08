@@ -155,6 +155,17 @@ Clear all metadata, disable remote commands, and remove the notification (Androi
 
 Register callbacks for lock screen / notification controls. Multiple callbacks can be registered per event.
 
+Each method returns an unsubscribe function (`() => void`) that removes only the callback it registered; other listeners of the same event are kept.
+
+```ts
+const unsubscribe = MediaSession.onRemotePlay(() => player.play());
+
+// later, e.g. in a `useEffect` cleanup
+unsubscribe();
+```
+
+On iOS a command is enabled while it has at least one listener and disabled when its last listener is removed, so the lock screen never shows a button that does nothing.
+
 | Method | Callback signature | Triggered by |
 | --- | --- | --- |
 | `onRemotePlay(cb)` | `() => void` | Play button |

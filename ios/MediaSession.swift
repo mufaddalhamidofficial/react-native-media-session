@@ -2,16 +2,39 @@ import Foundation
 import MediaPlayer
 import AVFoundation
 
+/// Ordered listener storage where each listener can be removed individually.
+private final class Listeners<Callback> {
+    private var entries: [(id: Int, callback: Callback)] = []
+    private var nextId = 0
+
+    var isEmpty: Bool { entries.isEmpty }
+    var callbacks: [Callback] { entries.map { $0.callback } }
+
+    func add(_ callback: Callback) -> Int {
+        nextId += 1
+        entries.append((id: nextId, callback: callback))
+        return nextId
+    }
+
+    func remove(_ id: Int) {
+        entries.removeAll { $0.id == id }
+    }
+
+    func removeAll() {
+        entries.removeAll()
+    }
+}
+
 class MediaSession: HybridMediaSessionSpec {
 
     // MARK: - Listener storage
 
-    private var playListeners: [() -> Void] = []
-    private var pauseListeners: [() -> Void] = []
-    private var stopListeners: [() -> Void] = []
-    private var nextListeners: [() -> Void] = []
-    private var previousListeners: [() -> Void] = []
-    private var seekListeners: [(Double) -> Void] = []
+    private let playListeners = Listeners<() -> Void>()
+    private let pauseListeners = Listeners<() -> Void>()
+    private let stopListeners = Listeners<() -> Void>()
+    private let nextListeners = Listeners<() -> Void>()
+    private let previousListeners = Listeners<() -> Void>()
+    private let seekListeners = Listeners<(Double) -> Void>()
     private var commandTargets: [Any] = []
 
     // MARK: - Init
@@ -39,48 +62,48 @@ class MediaSession: HybridMediaSessionSpec {
         let commandCenter = MPRemoteCommandCenter.shared()
 
         let playTarget = commandCenter.playCommand.addTarget { [weak self] _ in
-            self?.playListeners.forEach { $0() }
+            self?.playListeners.callbacks.forEach { $0() }
             return .success
         }
-        commandCenter.playCommand.isEnabled = true
+        commandCenter.playCommand.isEnabled = false
         commandTargets.append(playTarget)
 
         let pauseTarget = commandCenter.pauseCommand.addTarget { [weak self] _ in
-            self?.pauseListeners.forEach { $0() }
+            self?.pauseListeners.callbacks.forEach { $0() }
             return .success
         }
-        commandCenter.pauseCommand.isEnabled = true
+        commandCenter.pauseCommand.isEnabled = false
         commandTargets.append(pauseTarget)
 
         let stopTarget = commandCenter.stopCommand.addTarget { [weak self] _ in
-            self?.stopListeners.forEach { $0() }
+            self?.stopListeners.callbacks.forEach { $0() }
             return .success
         }
-        commandCenter.stopCommand.isEnabled = true
+        commandCenter.stopCommand.isEnabled = false
         commandTargets.append(stopTarget)
 
         let nextTarget = commandCenter.nextTrackCommand.addTarget { [weak self] _ in
-            self?.nextListeners.forEach { $0() }
+            self?.nextListeners.callbacks.forEach { $0() }
             return .success
         }
-        commandCenter.nextTrackCommand.isEnabled = true
+        commandCenter.nextTrackCommand.isEnabled = false
         commandTargets.append(nextTarget)
 
         let prevTarget = commandCenter.previousTrackCommand.addTarget { [weak self] _ in
-            self?.previousListeners.forEach { $0() }
+            self?.previousListeners.callbacks.forEach { $0() }
             return .success
         }
-        commandCenter.previousTrackCommand.isEnabled = true
+        commandCenter.previousTrackCommand.isEnabled = false
         commandTargets.append(prevTarget)
 
         let seekTarget = commandCenter.changePlaybackPositionCommand.addTarget { [weak self] event in
             guard let positionEvent = event as? MPChangePlaybackPositionCommandEvent else {
                 return .commandFailed
             }
-            self?.seekListeners.forEach { $0(positionEvent.positionTime) }
+            self?.seekListeners.callbacks.forEach { $0(positionEvent.positionTime) }
             return .success
         }
-        commandCenter.changePlaybackPositionCommand.isEnabled = true
+        commandCenter.changePlaybackPositionCommand.isEnabled = false
         commandTargets.append(seekTarget)
     }
 
@@ -140,46 +163,44 @@ class MediaSession: HybridMediaSessionSpec {
 
     // MARK: - Listener Registration
 
-    func onRemotePlay(callback: @escaping () -> Void) throws {
-        playListeners.append(callback)
-    }
-    func removeOnRemotePlay() throws {
-        playListeners.removeAll()
-    }
-
-    func onRemotePause(callback: @escaping () -> Void) throws {
-        pauseListeners.append(callback)
-    }
-    func removeOnRemotePause() throws {
-        pauseListeners.removeAll()
-    }
-
-    func onRemoteStop(callback: @escaping () -> Void) throws {
-        stopListeners.append(callback)
-    }
-    func removeOnRemoteStop() throws {
-        stopListeners.removeAll()
+    /// Adds `callback`, enables `command` and returns a function removing only this callback.
+    /// The command is disabled again once its last listener is removed, so the
+    /// lock screen never shows a button that does nothing.
+    private func subscribe<Callback>(
+        _ callback: Callback,
+        to listeners: Listeners<Callback>,
+        command: MPRemoteCommand
+    ) -> () -> Void {
+        let id = listeners.add(callback)
+        command.isEnabled = true
+        return {
+            listeners.remove(id)
+            command.isEnabled = !listeners.isEmpty
+        }
     }
 
-    func onRemoteNextTrack(callback: @escaping () -> Void) throws {
-        nextListeners.append(callback)
-    }
-    func removeOnRemoteNextTrack() throws {
-        nextListeners.removeAll()
+    func onRemotePlay(callback: @escaping () -> Void) throws -> (() -> Void) {
+        return subscribe(callback, to: playListeners, command: MPRemoteCommandCenter.shared().playCommand)
     }
 
-    func onRemotePreviousTrack(callback: @escaping () -> Void) throws {
-        previousListeners.append(callback)
-    }
-    func removeOnRemotePreviousTrack() throws {
-        previousListeners.removeAll()
+    func onRemotePause(callback: @escaping () -> Void) throws -> (() -> Void) {
+        return subscribe(callback, to: pauseListeners, command: MPRemoteCommandCenter.shared().pauseCommand)
     }
 
-    func onRemoteSeek(callback: @escaping (_ position: Double) -> Void) throws {
-        seekListeners.append(callback)
+    func onRemoteStop(callback: @escaping () -> Void) throws -> (() -> Void) {
+        return subscribe(callback, to: stopListeners, command: MPRemoteCommandCenter.shared().stopCommand)
     }
-    func removeOnRemoteSeek() throws {
-        seekListeners.removeAll()
+
+    func onRemoteNextTrack(callback: @escaping () -> Void) throws -> (() -> Void) {
+        return subscribe(callback, to: nextListeners, command: MPRemoteCommandCenter.shared().nextTrackCommand)
+    }
+
+    func onRemotePreviousTrack(callback: @escaping () -> Void) throws -> (() -> Void) {
+        return subscribe(callback, to: previousListeners, command: MPRemoteCommandCenter.shared().previousTrackCommand)
+    }
+
+    func onRemoteSeek(callback: @escaping (_ position: Double) -> Void) throws -> (() -> Void) {
+        return subscribe(callback, to: seekListeners, command: MPRemoteCommandCenter.shared().changePlaybackPositionCommand)
     }
 
     // MARK: - Artwork Loading

@@ -22,16 +22,10 @@ export interface MediaSession
   ): void;
   reset(): void;
 
-  onRemotePlay(callback: () => void): void;
-  onRemotePause(callback: () => void): void;
-  onRemoteStop(callback: () => void): void;
-  onRemoteNextTrack(callback: () => void): void;
-  onRemotePreviousTrack(callback: () => void): void;
-  onRemoteSeek(callback: (position: number) => void): void;
-  removeOnRemotePlay(): void;
-  removeOnRemotePause(): void;
-  removeOnRemoteStop(): void;
-  removeOnRemoteNextTrack(): void;
-  removeOnRemotePreviousTrack(): void;
-  removeOnRemoteSeek(): void;
+  onRemotePlay(callback: () => void): () => void;
+  onRemotePause(callback: () => void): () => void;
+  onRemoteStop(callback: () => void): () => void;
+  onRemoteNextTrack(callback: () => void): () => void;
+  onRemotePreviousTrack(callback: () => void): () => void;
+  onRemoteSeek(callback: (position: number) => void): () => void;
 }

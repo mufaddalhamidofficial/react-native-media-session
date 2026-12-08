@@ -231,8 +231,14 @@ export default function App() {
   );
 
   useEffect(() => {
-    MediaSession.onRemoteNextTrack(() => switchTrack(1));
-    MediaSession.onRemotePreviousTrack(() => switchTrack(-1));
+    const removeNext = MediaSession.onRemoteNextTrack(() => switchTrack(1));
+    const removePrevious = MediaSession.onRemotePreviousTrack(() =>
+      switchTrack(-1)
+    );
+    return () => {
+      removeNext();
+      removePrevious();
+    };
   }, [switchTrack]);
 
   const track = TRACKS[trackIndex]!;
